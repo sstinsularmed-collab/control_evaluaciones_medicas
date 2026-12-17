@@ -1,0 +1,1857 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Insularmed SST - Control de Evaluaciones Médicas Ocupacionales y Facturación</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- html2pdf.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <!-- Font Awesome CDN para iconografía profesional -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <!-- Google Fonts: Inter -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    if (typeof tailwind !== 'undefined') {
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ['Inter', 'sans-serif'],
+            },
+            colors: {
+              insular: {
+                blue: '#0056b3',
+                dark: '#1e40af',
+                light: '#eff6ff',
+                red: '#dc2626',
+                amber: '#d97706',
+                green: '#16a34a',
+              }
+            }
+          }
+        }
+      };
+    }
+  </script>
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    /* Estilos de impresión para el informe PDF */
+    @media print {
+      body * { visibility: hidden; }
+      #report-preview-container, #report-preview-container * { visibility: visible; }
+      #report-preview-container {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        box-shadow: none !important;
+        margin: 0 !important;
+        padding: 15px !important;
+      }
+      .no-print { display: none !important; }
+    }
+    .tab-active {
+      border-bottom: 3px solid #0056b3;
+      color: #0056b3;
+      font-weight: 700;
+      background-color: #eff6ff;
+    }
+    /* Scrollbar sutil */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- NOTIFICACIÓN TOAST FLOTANTE -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- MODAL DE CONFIRMACIÓN PERSONALIZADO (Sin usar confirm/alert nativos) -->
+  <div id="confirm-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 border border-slate-200">
+      <div class="flex items-center gap-3 text-insular-red mb-3">
+        <div class="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center shrink-0">
+          <i class="fa-solid fa-triangle-exclamation text-lg"></i>
+        </div>
+        <h3 id="confirm-title" class="text-lg font-bold text-slate-900">Confirmar Acción</h3>
+      </div>
+      <p id="confirm-message" class="text-slate-600 text-sm mb-6">¿Está seguro de que desea continuar?</p>
+      <div class="flex justify-end gap-3">
+        <button id="confirm-cancel-btn" class="px-4 py-2 rounded-lg text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 transition">Cancelar</button>
+        <button id="confirm-ok-btn" class="px-4 py-2 rounded-lg text-sm font-medium text-white bg-insular-red hover:bg-red-700 transition">Eliminar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HEADER CORPORATIVO -->
+  <header class="bg-gradient-to-r from-[#004494] via-[#0056b3] to-[#1e40af] text-white shadow-lg no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <!-- Logo y Título -->
+        <div class="flex items-center gap-3">
+          <div class="bg-white p-1.5 rounded-xl shadow-md flex items-center justify-center w-12 h-12 shrink-0 overflow-hidden">
+            <!-- Coloque su archivo logo-insularmed.png en la misma carpeta que este archivo HTML -->
+            <img src="logo-insularmed.png" alt="Logo Insularmed" class="w-full h-full object-contain"
+              onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
+            <!-- Respaldo SVG estilizado Insularmed (se muestra si no existe logo-insularmed.png) -->
+            <svg style="display:none;" viewBox="0 0 64 64" class="w-9 h-9" xmlns="http://www.w3.org/2000/svg">
+              <circle cx="32" cy="32" r="30" fill="#eff6ff" stroke="#0056b3" stroke-width="3"/>
+              <path d="M26 14h12v12h12v12H38v12H26V38H14V26h12V14z" fill="#0056b3"/>
+              <path d="M10 34h12l4-8 6 16 5-12 3 4h14" fill="none" stroke="#dc2626" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight leading-tight flex items-center gap-2">
+              Insularmed <span class="text-xs bg-red-600 text-white px-2 py-0.5 rounded-full font-bold uppercase tracking-wider">SST</span>
+            </h1>
+            <p class="text-blue-100 text-xs sm:text-sm font-medium">Control de Evaluaciones Médicas Ocupacionales y Facturación</p>
+          </div>
+        </div>
+
+        <!-- Controles Globales: Tasa BCV, Estado Sync y Demo -->
+        <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+          <!-- Tasa BCV Automática -->
+          <div class="flex items-center bg-white/10 border border-white/20 rounded-xl px-3 py-1.5 backdrop-blur-sm">
+            <span class="text-xs text-blue-100 mr-2 font-medium"><i class="fa-solid fa-coins mr-1 text-amber-300"></i>Tasa BCV:</span>
+            <input type="number" id="global-bcv-rate" step="0.01" min="1" value="60.00"
+              class="w-20 bg-white text-slate-900 text-xs font-bold px-2 py-1 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-400"
+              title="Tasa USD a Bolívares (VES)">
+            <span class="text-xs text-blue-100 ml-1.5 font-semibold">Bs/$</span>
+            <button type="button" onclick="fetchBCVRate(true)" id="btn-refresh-bcv"
+              class="ml-2 text-blue-100 hover:text-amber-300 transition text-xs" title="Actualizar tasa oficial BCV">
+              <i class="fa-solid fa-arrows-rotate"></i>
+            </button>
+          </div>
+
+          <!-- Estado Sync Google Sheets -->
+          <div id="sync-status-badge" class="flex items-center gap-2 bg-white/10 border border-white/20 rounded-xl px-3 py-1.5 text-xs font-medium cursor-pointer hover:bg-white/20 transition" onclick="switchTab('sync')">
+            <span id="sync-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+            <span id="sync-text">Local (Sin Sync)</span>
+          </div>
+
+          <!-- Botón Cargar Datos Demo -->
+          <button onclick="loadDemoDataPrompt()" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs px-3.5 py-2 rounded-xl shadow transition flex items-center gap-1.5">
+            <i class="fa-solid fa-database"></i>
+            <span>Cargar Datos Demo</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Navegación por Pestañas -->
+    <nav class="bg-white border-b border-slate-200 shadow-sm">
+      <div class="max-w-7xl mx-auto px-2 sm:px-6 lg:px-8 flex overflow-x-auto no-scrollbar">
+        <button onclick="switchTab('dashboard')" id="tab-btn-dashboard" class="tab-btn tab-active flex items-center gap-2 px-4 py-3 text-sm whitespace-nowrap transition hover:bg-slate-50">
+          <i class="fa-solid fa-chart-pie"></i> Panel Principal
+        </button>
+        <button onclick="switchTab('evaluaciones')" id="tab-btn-evaluaciones" class="tab-btn flex items-center gap-2 px-4 py-3 text-sm text-slate-600 font-medium whitespace-nowrap transition hover:bg-slate-50">
+          <i class="fa-solid fa-stethoscope"></i> Evaluaciones y Facturación
+          <span id="badge-eval-count" class="bg-blue-100 text-insular-blue text-xs font-bold px-2 py-0.5 rounded-full">0</span>
+        </button>
+        <button onclick="switchTab('empresas')" id="tab-btn-empresas" class="tab-btn flex items-center gap-2 px-4 py-3 text-sm text-slate-600 font-medium whitespace-nowrap transition hover:bg-slate-50">
+          <i class="fa-solid fa-building"></i> Empresas Clientes
+          <span id="badge-comp-count" class="bg-slate-100 text-slate-700 text-xs font-bold px-2 py-0.5 rounded-full">0</span>
+        </button>
+        <button onclick="switchTab('informes')" id="tab-btn-informes" class="tab-btn flex items-center gap-2 px-4 py-3 text-sm text-slate-600 font-medium whitespace-nowrap transition hover:bg-slate-50">
+          <i class="fa-solid fa-file-pdf text-insular-red"></i> Informes PDF
+        </button>
+        <button onclick="switchTab('sync')" id="tab-btn-sync" class="tab-btn flex items-center gap-2 px-4 py-3 text-sm text-slate-600 font-medium whitespace-nowrap transition hover:bg-slate-50">
+          <i class="fa-solid fa-cloud-arrow-up text-insular-green"></i> Google Sheets & Respaldo
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <!-- CONTENIDO PRINCIPAL -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- ==================== TAB 1: DASHBOARD ==================== -->
+    <section id="tab-dashboard" class="tab-content space-y-6">
+      <!-- KPI Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Evaluaciones</p>
+            <h3 id="kpi-total-evals" class="text-2xl font-extrabold text-slate-900 mt-1">0</h3>
+            <p class="text-[11px] text-slate-400 mt-1">Registros históricos</p>
+          </div>
+          <div class="w-11 h-11 rounded-xl bg-blue-100 text-insular-blue flex items-center justify-center text-xl">
+            <i class="fa-solid fa-notes-medical"></i>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Empresas Activas</p>
+            <h3 id="kpi-total-companies" class="text-2xl font-extrabold text-slate-900 mt-1">0</h3>
+            <p class="text-[11px] text-slate-400 mt-1">Clientes registrados</p>
+          </div>
+          <div class="w-11 h-11 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center text-xl">
+            <i class="fa-solid fa-city"></i>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Facturado</p>
+            <h3 id="kpi-total-billed" class="text-2xl font-extrabold text-insular-green mt-1">$0.00</h3>
+            <p id="kpi-total-billed-bs" class="text-[11px] text-slate-500 font-medium mt-1">Bs. 0.00</p>
+          </div>
+          <div class="w-11 h-11 rounded-xl bg-green-100 text-insular-green flex items-center justify-center text-xl">
+            <i class="fa-solid fa-file-invoice-dollar"></i>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Por Cobrar</p>
+            <h3 id="kpi-total-pending" class="text-2xl font-extrabold text-insular-red mt-1">$0.00</h3>
+            <p id="kpi-total-pending-bs" class="text-[11px] text-slate-500 font-medium mt-1">Bs. 0.00</p>
+          </div>
+          <div class="w-11 h-11 rounded-xl bg-red-100 text-insular-red flex items-center justify-center text-xl">
+            <i class="fa-solid fa-clock"></i>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">% Aptitud Médica</p>
+            <h3 id="kpi-aptitude-rate" class="text-2xl font-extrabold text-insular-blue mt-1">0%</h3>
+            <p class="text-[11px] text-slate-400 mt-1">Aptos / Evaluados</p>
+          </div>
+          <div class="w-11 h-11 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center text-xl">
+            <i class="fa-solid fa-user-check"></i>
+          </div>
+        </div>
+      </div>
+
+      <!-- Banner Normativa -->
+      <div class="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="bg-insular-blue text-white w-9 h-9 rounded-lg flex items-center justify-center shrink-0">
+            <i class="fa-solid fa-shield-halved"></i>
+          </div>
+          <div>
+            <h4 class="text-sm font-bold text-slate-900">Gestión alineada con LOPCYMAT, NT-01-2008 y NT-04-2023</h4>
+            <p class="text-xs text-slate-600">Confidencialidad médica garantizada en informes empresariales. Solo se reporta la condición de aptitud y recomendaciones ergonómicas/preventivas.</p>
+          </div>
+        </div>
+        <button onclick="switchTab('evaluaciones')" class="bg-insular-blue hover:bg-insular-dark text-white text-xs font-bold px-4 py-2 rounded-xl shadow transition shrink-0">
+          <i class="fa-solid fa-plus mr-1"></i> Nueva Evaluación
+        </button>
+      </div>
+
+      <!-- Gráficos Chart.js -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+          <h3 class="text-sm font-bold text-slate-800 mb-4 flex items-center gap-2">
+            <i class="fa-solid fa-building-user text-insular-blue"></i> Evaluaciones por Empresa
+          </h3>
+          <div class="relative h-64 w-full">
+            <canvas id="chart-by-company"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+          <h3 class="text-sm font-bold text-slate-800 mb-4 flex items-center gap-2">
+            <i class="fa-solid fa-chart-column text-insular-blue"></i> Distribución por Tipo de Evaluación
+          </h3>
+          <div class="relative h-64 w-full">
+            <canvas id="chart-by-type"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+          <h3 class="text-sm font-bold text-slate-800 mb-4 flex items-center gap-2">
+            <i class="fa-solid fa-heart-pulse text-insular-green"></i> Estado de Aptitud Médica
+          </h3>
+          <div class="relative h-64 w-full flex justify-center">
+            <canvas id="chart-aptitude"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+          <h3 class="text-sm font-bold text-slate-800 mb-4 flex items-center gap-2">
+            <i class="fa-solid fa-money-bill-trend-up text-insular-amber"></i> Estatus de Cobro / Facturación
+          </h3>
+          <div class="relative h-64 w-full flex justify-center">
+            <canvas id="chart-billing"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: EVALUACIONES Y FACTURACIÓN ==================== -->
+    <section id="tab-evaluaciones" class="tab-content hidden space-y-6">
+      <!-- Formulario de Registro / Edición -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="bg-slate-50 border-b border-slate-200 px-6 py-4 flex items-center justify-between">
+          <h2 id="eval-form-title" class="text-base font-bold text-slate-900 flex items-center gap-2">
+            <i class="fa-solid fa-user-plus text-insular-blue"></i> Registrar Nueva Evaluación Médica Ocupacional
+          </h2>
+          <button type="button" onclick="resetEvalForm()" class="text-xs text-slate-500 hover:text-slate-800 font-medium">
+            <i class="fa-solid fa-rotate-left mr-1"></i> Limpiar Formulario
+          </button>
+        </div>
+
+        <form id="eval-form" class="p-6 space-y-5">
+          <input type="hidden" id="eval-id">
+
+          <!-- Fila 1: Datos Principales -->
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="lg:col-span-2">
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Empresa Cliente *</label>
+              <select id="eval-company" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-insular-blue focus:border-insular-blue bg-white">
+                <option value="">Seleccione una empresa...</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Fecha de Evaluación *</label>
+              <input type="date" id="eval-date" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-insular-blue">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Tipo de Evaluación *</label>
+              <select id="eval-type" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-insular-blue bg-white">
+                <option value="Pre-empleo / Ingreso">Pre-empleo / Ingreso</option>
+                <option value="Periódica">Periódica</option>
+                <option value="Egreso">Egreso</option>
+                <option value="Post-vacacional">Post-vacacional</option>
+                <option value="Reincorporación / Post-incapacidad">Reincorporación / Post-incapacidad</option>
+                <option value="Cambio de puesto">Cambio de puesto</option>
+                <option value="Especial">Especial</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Fila 2: Datos del Trabajador -->
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Nombre y Apellido del Paciente *</label>
+              <input type="text" id="eval-patient" required placeholder="Ej: Carlos Eduardo Pérez" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-insular-blue">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Documento (Cédula / Pasaporte) *</label>
+              <input type="text" id="eval-doc" required placeholder="Ej: V-18456789" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-insular-blue">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Postulado a (Cargo / Puesto) *</label>
+              <input type="text" id="eval-position" required placeholder="Ej: Operador de Almacén" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-insular-blue">
+            </div>
+          </div>
+
+          <!-- Fila 3: Servicios y Montos (Base Excel) -->
+          <div class="bg-blue-50/60 border border-blue-200 rounded-2xl p-4">
+            <h3 class="text-xs font-bold text-insular-blue uppercase tracking-wider mb-3 flex items-center gap-2">
+              <i class="fa-solid fa-receipt"></i> Servicios Aplicados y Facturación (USD)
+            </h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <!-- Evaluación Médica Ocupacional -->
+              <label class="flex items-center justify-between bg-white p-3 rounded-xl border border-slate-200 cursor-pointer hover:border-insular-blue transition">
+                <span class="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                  <input type="checkbox" id="chk-medica" checked class="w-4 h-4 text-insular-blue rounded service-calc">
+                  Eval. Médica Ocupacional
+                </span>
+                <div class="flex items-center gap-1">
+                  <span class="text-xs text-slate-400">$</span>
+                  <input type="number" id="amt-medica" value="15" min="0" step="0.01" class="w-16 text-right text-xs font-bold border border-slate-200 rounded-lg px-1.5 py-1 service-calc">
+                </div>
+              </label>
+
+              <!-- Evaluación Psicológica -->
+              <label class="flex items-center justify-between bg-white p-3 rounded-xl border border-slate-200 cursor-pointer hover:border-insular-blue transition">
+                <span class="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                  <input type="checkbox" id="chk-psico" class="w-4 h-4 text-insular-blue rounded service-calc">
+                  Evaluación Psicológica
+                </span>
+                <div class="flex items-center gap-1">
+                  <span class="text-xs text-slate-400">$</span>
+                  <input type="number" id="amt-psico" value="15" min="0" step="0.01" class="w-16 text-right text-xs font-bold border border-slate-200 rounded-lg px-1.5 py-1 service-calc">
+                </div>
+              </label>
+
+              <!-- Perfil N° 1 -->
+              <label class="flex items-center justify-between bg-white p-3 rounded-xl border border-slate-200 cursor-pointer hover:border-insular-blue transition">
+                <span class="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                  <input type="checkbox" id="chk-perfil1" class="w-4 h-4 text-insular-blue rounded service-calc">
+                  Perfil N° 1
+                </span>
+                <div class="flex items-center gap-1">
+                  <span class="text-xs text-slate-400">$</span>
+                  <input type="number" id="amt-perfil1" value="10" min="0" step="0.01" class="w-16 text-right text-xs font-bold border border-slate-200 rounded-lg px-1.5 py-1 service-calc">
+                </div>
+              </label>
+
+              <!-- Perfil Ingreso -->
+              <label class="flex items-center justify-between bg-white p-3 rounded-xl border border-slate-200 cursor-pointer hover:border-insular-blue transition">
+                <span class="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                  <input type="checkbox" id="chk-ingreso" class="w-4 h-4 text-insular-blue rounded service-calc">
+                  Perfil Ingreso
+                </span>
+                <div class="flex items-center gap-1">
+                  <span class="text-xs text-slate-400">$</span>
+                  <input type="number" id="amt-ingreso" value="23" min="0" step="0.01" class="w-16 text-right text-xs font-bold border border-slate-200 rounded-lg px-1.5 py-1 service-calc">
+                </div>
+              </label>
+
+              <!-- HIV -->
+              <label class="flex items-center justify-between bg-white p-3 rounded-xl border border-slate-200 cursor-pointer hover:border-insular-blue transition">
+                <span class="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                  <input type="checkbox" id="chk-hiv" class="w-4 h-4 text-insular-blue rounded service-calc">
+                  Prueba HIV
+                </span>
+                <div class="flex items-center gap-1">
+                  <span class="text-xs text-slate-400">$</span>
+                  <input type="number" id="amt-hiv" value="11" min="0" step="0.01" class="w-16 text-right text-xs font-bold border border-slate-200 rounded-lg px-1.5 py-1 service-calc">
+                </div>
+              </label>
+
+              <!-- Exámenes Especiales -->
+              <div class="bg-white p-3 rounded-xl border border-slate-200 flex flex-col gap-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-semibold text-slate-700">Exámenes Especiales</span>
+                  <div class="flex items-center gap-1">
+                    <span class="text-xs text-slate-400">$</span>
+                    <input type="number" id="amt-especiales" value="0" min="0" step="0.01" class="w-16 text-right text-xs font-bold border border-slate-200 rounded-lg px-1.5 py-1 service-calc">
+                  </div>
+                </div>
+                <input type="text" id="eval-especiales-desc" placeholder="Ej: Espirometría, Audiometría, Rx Tórax" class="w-full text-[11px] border border-slate-200 rounded-lg px-2 py-1 focus:outline-none focus:ring-1 focus:ring-insular-blue">
+              </div>
+            </div>
+
+            <!-- Total Automático -->
+            <div class="mt-4 pt-3 border-t border-blue-200 flex flex-wrap items-center justify-between gap-3">
+              <div class="text-xs text-slate-600">
+                Cálculo automático según servicios seleccionados y tasa BCV actual.
+              </div>
+              <div class="flex items-center gap-4">
+                <div class="text-right">
+                  <span class="block text-[10px] font-bold text-slate-500 uppercase">Equivalente Ref.</span>
+                  <span id="form-total-bs" class="text-sm font-bold text-slate-700">Bs. 0.00</span>
+                </div>
+                <div class="bg-insular-blue text-white px-4 py-2 rounded-xl text-right shadow-sm">
+                  <span class="block text-[10px] text-blue-200 uppercase font-semibold">Total al Cobrar</span>
+                  <span id="form-total-usd" class="text-lg font-extrabold">$15.00</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Fila 4: Aptitud Médica, Cobro y Factura -->
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Resultado de Aptitud Médica *</label>
+              <select id="eval-aptitude" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-insular-blue bg-white">
+                <option value="Apto">Apto</option>
+                <option value="Apto con Restricciones">Apto con Restricciones</option>
+                <option value="Apto con Observaciones">Apto con Observaciones</option>
+                <option value="No Apto Temporal">No Apto Temporal</option>
+                <option value="No Apto Definitivo">No Apto Definitivo</option>
+                <option value="En Espera de Resultados">En Espera de Resultados</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Estatus del Cobro *</label>
+              <select id="eval-billing-status" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-insular-blue bg-white">
+                <option value="Pendiente">Pendiente</option>
+                <option value="Parcial">Parcial</option>
+                <option value="Facturado">Facturado</option>
+                <option value="Pagado">Pagado</option>
+                <option value="Anulado">Anulado</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">N° Factura / Ref. Pago</label>
+              <input type="text" id="eval-invoice" placeholder="Ej: FAC-00142" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-insular-blue">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Fecha de Pago</label>
+              <input type="date" id="eval-pay-date" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-insular-blue">
+            </div>
+          </div>
+
+          <!-- Fila 5: Restricciones y Observaciones -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Restricciones / Recomendaciones Médicas (Confidencialidad SST)</label>
+              <textarea id="eval-restrictions" rows="2" placeholder="Ej: Uso obligatorio de lentes correctivos. Evitar levantamiento >15kg." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-insular-blue"></textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Observaciones Generales / Facturación</label>
+              <textarea id="eval-notes" rows="2" placeholder="Notas internas administrativas..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-insular-blue"></textarea>
+            </div>
+          </div>
+
+          <div class="flex justify-end gap-3 pt-2">
+            <button type="submit" id="eval-submit-btn" class="bg-insular-blue hover:bg-insular-dark text-white font-bold text-sm px-6 py-2.5 rounded-xl shadow transition flex items-center gap-2">
+              <i class="fa-solid fa-floppy-disk"></i> Guardar Evaluación
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Tabla y Filtros -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="p-4 border-b border-slate-200 bg-slate-50 flex flex-col lg:flex-row gap-3 lg:items-center lg:justify-between">
+          <div class="relative flex-1 max-w-md">
+            <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+            <input type="text" id="filter-search" placeholder="Buscar por paciente, cédula, cargo o factura..."
+              class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-insular-blue bg-white">
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <select id="filter-company" class="rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white focus:ring-2 focus:ring-insular-blue">
+              <option value="">Todas las empresas</option>
+            </select>
+            <select id="filter-type" class="rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white focus:ring-2 focus:ring-insular-blue">
+              <option value="">Todos los tipos</option>
+              <option value="Pre-empleo / Ingreso">Pre-empleo / Ingreso</option>
+              <option value="Periódica">Periódica</option>
+              <option value="Egreso">Egreso</option>
+              <option value="Post-vacacional">Post-vacacional</option>
+              <option value="Reincorporación / Post-incapacidad">Reincorporación</option>
+              <option value="Cambio de puesto">Cambio de puesto</option>
+              <option value="Especial">Especial</option>
+            </select>
+            <select id="filter-billing" class="rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white focus:ring-2 focus:ring-insular-blue">
+              <option value="">Todos los cobros</option>
+              <option value="Pendiente">Pendiente</option>
+              <option value="Parcial">Parcial</option>
+              <option value="Facturado">Facturado</option>
+              <option value="Pagado">Pagado</option>
+              <option value="Anulado">Anulado</option>
+            </select>
+            <select id="filter-aptitude" class="rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white focus:ring-2 focus:ring-insular-blue">
+              <option value="">Todas las aptitudes</option>
+              <option value="Apto">Apto</option>
+              <option value="Apto con Restricciones">Apto con Restricciones</option>
+              <option value="Apto con Observaciones">Apto con Observaciones</option>
+              <option value="No Apto Temporal">No Apto Temporal</option>
+              <option value="No Apto Definitivo">No Apto Definitivo</option>
+              <option value="En Espera de Resultados">En Espera de Resultados</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-100 text-slate-600 uppercase font-bold tracking-wider border-b border-slate-200">
+              <tr>
+                <th class="px-4 py-3">Fecha</th>
+                <th class="px-4 py-3">Empresa</th>
+                <th class="px-4 py-3">Paciente / Doc.</th>
+                <th class="px-4 py-3">Tipo / Cargo</th>
+                <th class="px-4 py-3">Aptitud</th>
+                <th class="px-4 py-3 text-right">Total ($)</th>
+                <th class="px-4 py-3">Estatus Cobro</th>
+                <th class="px-4 py-3 text-center">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="evals-table-body" class="divide-y divide-slate-100">
+              <!-- Filas generadas dinámicamente -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: EMPRESAS CLIENTES ==================== -->
+    <section id="tab-empresas" class="tab-content hidden space-y-6">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="bg-slate-50 border-b border-slate-200 px-6 py-4 flex items-center justify-between">
+          <h2 id="comp-form-title" class="text-base font-bold text-slate-900 flex items-center gap-2">
+            <i class="fa-solid fa-building-circle-check text-insular-blue"></i> Registrar / Editar Empresa Cliente
+          </h2>
+          <button type="button" onclick="resetCompForm()" class="text-xs text-slate-500 hover:text-slate-800 font-medium">
+            <i class="fa-solid fa-rotate-left mr-1"></i> Limpiar
+          </button>
+        </div>
+
+        <form id="comp-form" class="p-6 space-y-4">
+          <input type="hidden" id="comp-id">
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div class="lg:col-span-2">
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Razón Social *</label>
+              <input type="text" id="comp-name" required placeholder="Ej: Inversiones Hoteleras Margarita C.A." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-insular-blue">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">RIF *</label>
+              <input type="text" id="comp-rif" required placeholder="Ej: J-40123456-7" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-insular-blue">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Persona de Contacto (RRHH / SSL)</label>
+              <input type="text" id="comp-contact" placeholder="Ej: Lic. María Gómez" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-insular-blue">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Teléfono</label>
+              <input type="text" id="comp-phone" placeholder="Ej: 0414-1234567" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-insular-blue">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Correo Electrónico</label>
+              <input type="email" id="comp-email" placeholder="Ej: rrhh@empresa.com" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-insular-blue">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Sector Económico</label>
+              <input type="text" id="comp-sector" placeholder="Ej: Hotelería y Turismo" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-insular-blue">
+            </div>
+            <div class="lg:col-span-2">
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Dirección Fiscal</label>
+              <input type="text" id="comp-address" placeholder="Ej: Av. Jóvito Villalba, Sector Los Robles, Nueva Esparta" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-insular-blue">
+            </div>
+          </div>
+          <div class="flex justify-end">
+            <button type="submit" id="comp-submit-btn" class="bg-insular-blue hover:bg-insular-dark text-white font-bold text-sm px-6 py-2.5 rounded-xl shadow transition flex items-center gap-2">
+              <i class="fa-solid fa-floppy-disk"></i> Guardar Empresa
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Lista de Empresas -->
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" id="companies-grid">
+        <!-- Tarjetas generadas dinámicamente -->
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: INFORMES PDF ==================== -->
+    <section id="tab-informes" class="tab-content hidden space-y-6">
+      <!-- Panel de Control del Informe -->
+      <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 no-print space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+              <i class="fa-solid fa-file-pdf text-insular-red"></i> Generador de Informe Ejecutivo por Empresa
+            </h2>
+            <p class="text-xs text-slate-500">Seleccione la empresa y periodicidad para generar un reporte profesional tamaño Carta listo para descargar o enviar.</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Empresa Cliente</label>
+            <select id="rep-company" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-insular-blue">
+              <option value="">Todas / Seleccione empresa</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Periodicidad</label>
+            <select id="rep-period-type" onchange="toggleReportPeriodInputs()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-insular-blue">
+              <option value="monthly">Mensual</option>
+              <option value="quarterly">Trimestral (Q1 - Q4)</option>
+              <option value="semiannual">Semestral (S1 - S2)</option>
+              <option value="custom">Rango Personalizado</option>
+            </select>
+          </div>
+
+          <!-- Inputs dinámicos según periodicidad -->
+          <div id="rep-input-year">
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Año</label>
+            <select id="rep-year" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"></select>
+          </div>
+
+          <div id="rep-input-month">
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Mes</label>
+            <select id="rep-month" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+              <option value="01">Enero</option><option value="02">Febrero</option><option value="03">Marzo</option>
+              <option value="04">Abril</option><option value="05">Mayo</option><option value="06">Junio</option>
+              <option value="07">Julio</option><option value="08">Agosto</option><option value="09">Septiembre</option>
+              <option value="10">Octubre</option><option value="11">Noviembre</option><option value="12">Diciembre</option>
+            </select>
+          </div>
+
+          <div id="rep-input-quarter" class="hidden">
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Trimestre</label>
+            <select id="rep-quarter" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+              <option value="Q1">1er Trimestre (Ene - Mar)</option>
+              <option value="Q2">2do Trimestre (Abr - Jun)</option>
+              <option value="Q3">3er Trimestre (Jul - Sep)</option>
+              <option value="Q4">4to Trimestre (Oct - Dic)</option>
+            </select>
+          </div>
+
+          <div id="rep-input-semester" class="hidden">
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Semestre</label>
+            <select id="rep-semester" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+              <option value="S1">1er Semestre (Ene - Jun)</option>
+              <option value="S2">2do Semestre (Jul - Dic)</option>
+            </select>
+          </div>
+
+          <div id="rep-input-custom-start" class="hidden">
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Desde</label>
+            <input type="date" id="rep-start-date" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+          </div>
+          <div id="rep-input-custom-end" class="hidden">
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Hasta</label>
+            <input type="date" id="rep-end-date" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+          </div>
+        </div>
+
+        <div class="flex flex-wrap gap-2 pt-2">
+          <button onclick="generateReportPreview()" class="bg-insular-blue hover:bg-insular-dark text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow transition flex items-center gap-2">
+            <i class="fa-solid fa-eye"></i> Actualizar Vista Previa
+          </button>
+          <button onclick="downloadReportPDF()" class="bg-insular-red hover:bg-red-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow transition flex items-center gap-2">
+            <i class="fa-solid fa-file-arrow-down"></i> Descargar PDF
+          </button>
+          <button onclick="window.print()" class="bg-slate-700 hover:bg-slate-800 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow transition flex items-center gap-2">
+            <i class="fa-solid fa-print"></i> Imprimir
+          </button>
+          <button onclick="shareReportWhatsApp()" class="bg-insular-green hover:bg-green-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow transition flex items-center gap-2">
+            <i class="fa-brands fa-whatsapp text-sm"></i> Compartir Resumen por WhatsApp
+          </button>
+        </div>
+      </div>
+
+      <!-- Vista Previa del Documento Tamaño Carta -->
+      <div class="overflow-x-auto pb-6">
+        <div id="report-preview-container" class="bg-white mx-auto shadow-xl border border-slate-300 p-8 sm:p-10 w-full max-w-[816px] text-slate-800">
+          <!-- Contenido del PDF generado dinámicamente -->
+          <div class="text-center text-slate-400 py-16">
+            <i class="fa-regular fa-file-pdf text-5xl mb-3 text-slate-300"></i>
+            <p class="text-sm font-medium">Haga clic en <strong>"Actualizar Vista Previa"</strong> para generar el informe.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 5: GOOGLE SHEETS SYNC ==================== -->
+    <section id="tab-sync" class="tab-content hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Configuración de Conexión -->
+        <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-5">
+          <div>
+            <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+              <i class="fa-brands fa-google-drive text-insular-green"></i> Sincronización con Google Sheets
+            </h2>
+            <p class="text-xs text-slate-500 mt-1">Conecte esta aplicación con su propia hoja de cálculo de Google Sheets usando una Web App de Google Apps Script.</p>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">URL de la Web App de Google Apps Script</label>
+            <input type="url" id="sheets-url" placeholder="https://script.google.com/macros/s/.../exec"
+              class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-xs focus:ring-2 focus:ring-insular-blue">
+            <p class="text-[11px] text-slate-400 mt-1">La URL se guarda automáticamente en su navegador.</p>
+          </div>
+
+          <div class="flex flex-wrap gap-2">
+            <button onclick="testSheetsConnection()" class="bg-slate-700 hover:bg-slate-800 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition flex items-center gap-2">
+              <i class="fa-solid fa-plug"></i> Probar Conexión
+            </button>
+            <button onclick="pushToGoogleSheets()" class="bg-insular-blue hover:bg-insular-dark text-white font-bold text-xs px-4 py-2.5 rounded-xl transition flex items-center gap-2">
+              <i class="fa-solid fa-cloud-arrow-up"></i> Enviar Datos (POST)
+            </button>
+            <button onclick="pullFromGoogleSheets()" class="bg-insular-green hover:bg-green-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition flex items-center gap-2">
+              <i class="fa-solid fa-cloud-arrow-down"></i> Cargar desde Sheets (GET)
+            </button>
+          </div>
+
+          <hr class="border-slate-200">
+
+          <!-- Respaldo Local CSV -->
+          <div>
+            <h3 class="text-sm font-bold text-slate-800 mb-2 flex items-center gap-2">
+              <i class="fa-solid fa-file-excel text-insular-green"></i> Respaldo Local (Excel / CSV)
+            </h3>
+            <p class="text-xs text-slate-500 mb-3">Exporte todos los registros de evaluaciones y facturación en formato CSV compatible con Microsoft Excel.</p>
+            <button onclick="exportToCSV()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow transition flex items-center gap-2">
+              <i class="fa-solid fa-download"></i> Exportar Evaluaciones a CSV / Excel
+            </button>
+          </div>
+        </div>
+
+        <!-- Código Apps Script -->
+        <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 flex flex-col">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Código Google Apps Script (<code class="text-insular-blue">Code.gs</code>)</h3>
+              <p class="text-[11px] text-slate-500">Cree una hoja en Google Sheets → Extensiones → Apps Script → Pegue este código y despliegue como Web App.</p>
+            </div>
+            <button onclick="copyAppsScript()" class="bg-blue-50 hover:bg-blue-100 text-insular-blue font-bold text-xs px-3 py-1.5 rounded-lg border border-blue-200 transition shrink-0">
+              <i class="fa-regular fa-copy mr-1"></i> Copiar
+            </button>
+          </div>
+
+          <textarea id="apps-script-code" readonly class="flex-1 w-full bg-slate-900 text-emerald-300 font-mono text-[11px] p-4 rounded-xl border border-slate-700 min-h-[290px] focus:outline-none">function setupSheets() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let evalSheet = ss.getSheetByName('Evaluaciones');
+  if (!evalSheet) {
+    evalSheet = ss.insertSheet('Evaluaciones');
+    evalSheet.appendRow([
+      'ID', 'EmpresaID', 'Empresa', 'Paciente', 'Documento', 'Fecha',
+      'TipoEvaluacion', 'Cargo', 'EvalMedica', 'EvalPsicologica',
+      'Perfil1', 'PerfilIngreso', 'HIV', 'EspecialesDesc', 'EspecialesMonto',
+      'TotalUSD', 'Aptitud', 'Restricciones', 'EstatusCobro',
+      'NumFactura', 'FechaPago', 'Observaciones'
+    ]);
+  }
+  let compSheet = ss.getSheetByName('Empresas');
+  if (!compSheet) {
+    compSheet = ss.insertSheet('Empresas');
+    compSheet.appendRow([
+      'ID', 'RazonSocial', 'RIF', 'Contacto', 'Telefono', 'Email', 'Sector', 'Direccion'
+    ]);
+  }
+}
+
+function doGet(e) {
+  setupSheets();
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const evalRows = ss.getSheetByName('Evaluaciones').getDataRange().getValues();
+  const compRows = ss.getSheetByName('Empresas').getDataRange().getValues();
+
+  const evaluations = evalRows.slice(1).filter(r => r[0]).map(r => ({
+    id: r[0], companyId: r[1], companyName: r[2], patient: r[3], doc: r[4], date: r[5],
+    type: r[6], position: r[7], medica: Number(r[8]), psico: Number(r[9]),
+    perfil1: Number(r[10]), ingreso: Number(r[11]), hiv: Number(r[12]),
+    especialesDesc: r[13], especialesAmt: Number(r[14]), totalUsd: Number(r[15]),
+    aptitude: r[16], restrictions: r[17], billingStatus: r[18],
+    invoice: r[19], payDate: r[20], notes: r[21]
+  }));
+
+  const companies = compRows.slice(1).filter(r => r[0]).map(r => ({
+    id: r[0], name: r[1], rif: r[2], contact: r[3], phone: r[4],
+    email: r[5], sector: r[6], address: r[7]
+  }));
+
+  return ContentService.createTextOutput(JSON.stringify({
+    ok: true, companies, evaluations
+  })).setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  setupSheets();
+  const payload = JSON.parse(e.postData.contents);
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+
+  if (payload.companies) {
+    const compSheet = ss.getSheetByName('Empresas');
+    compSheet.clearContents();
+    compSheet.appendRow(['ID', 'RazonSocial', 'RIF', 'Contacto', 'Telefono', 'Email', 'Sector', 'Direccion']);
+    payload.companies.forEach(c => {
+      compSheet.appendRow([c.id, c.name, c.rif, c.contact, c.phone, c.email, c.sector, c.address]);
+    });
+  }
+
+  if (payload.evaluations) {
+    const evalSheet = ss.getSheetByName('Evaluaciones');
+    evalSheet.clearContents();
+    evalSheet.appendRow([
+      'ID', 'EmpresaID', 'Empresa', 'Paciente', 'Documento', 'Fecha',
+      'TipoEvaluacion', 'Cargo', 'EvalMedica', 'EvalPsicologica',
+      'Perfil1', 'PerfilIngreso', 'HIV', 'EspecialesDesc', 'EspecialesMonto',
+      'TotalUSD', 'Aptitud', 'Restricciones', 'EstatusCobro',
+      'NumFactura', 'FechaPago', 'Observaciones'
+    ]);
+    payload.evaluations.forEach(ev => {
+      evalSheet.appendRow([
+        ev.id, ev.companyId, ev.companyName, ev.patient, ev.doc, ev.date,
+        ev.type, ev.position, ev.medica, ev.psico, ev.perfil1, ev.ingreso,
+        ev.hiv, ev.especialesDesc, ev.especialesAmt, ev.totalUsd, ev.aptitude,
+        ev.restrictions, ev.billingStatus, ev.invoice, ev.payDate, ev.notes
+      ]);
+    });
+  }
+
+  return ContentService.createTextOutput(JSON.stringify({ ok: true, message: 'Sincronizado correctamente' }))
+    .setMimeType(ContentService.MimeType.JSON);
+}</textarea>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="bg-white border-t border-slate-200 py-4 mt-8 no-print">
+    <div class="max-w-7xl mx-auto px-4 text-center text-xs text-slate-500">
+      <strong>Insularmed SST</strong> &copy; 2026 — Sistema de Control de Evaluaciones Médicas Ocupacionales y Facturación.
+    </div>
+  </footer>
+
+  <!-- ==================== LÓGICA JAVASCRIPT ==================== -->
+  <script>
+    // Estado Global
+    let state = {
+      companies: [],
+      evaluations: [],
+      bcvRate: 60.00,
+      sheetsUrl: ''
+    };
+
+    let charts = {};
+    let confirmCallback = null;
+
+    // Inicialización
+    document.addEventListener('DOMContentLoaded', () => {
+      loadFromLocalStorage();
+      initYearSelector();
+      const today = new Date().toISOString().split('T')[0];
+      document.getElementById('eval-date').value = today;
+      document.getElementById('rep-month').value = String(new Date().getMonth() + 1).padStart(2, '0');
+      document.getElementById('global-bcv-rate').value = state.bcvRate.toFixed(2);
+      document.getElementById('sheets-url').value = state.sheetsUrl || '';
+
+      updateSyncBadge();
+      attachEventListeners();
+      refreshAllUI();
+      calcEvalFormTotal();
+      // Obtener automáticamente la tasa oficial del día del BCV
+      fetchBCVRate(false);
+    });
+
+    // Consulta automática de la Tasa Oficial BCV
+    async function fetchBCVRate(showFeedback = false) {
+      const btnIcon = document.querySelector('#btn-refresh-bcv i');
+      if (btnIcon) btnIcon.classList.add('fa-spin');
+      try {
+        const res = await fetch('https://ve.dolarapi.com/v1/dolares/oficial');
+        if (!res.ok) throw new Error('Error al consultar BCV');
+        const data = await res.json();
+        const rate = parseFloat(data.promedio);
+        if (!isNaN(rate) && rate > 0) {
+          state.bcvRate = rate;
+          document.getElementById('global-bcv-rate').value = rate.toFixed(2);
+          saveToLocalStorage();
+          calcEvalFormTotal();
+          renderDashboard();
+          renderEvaluationsTable();
+          if (showFeedback) {
+            showToast(`Tasa BCV actualizada: Bs. ${rate.toFixed(2)} / $`, 'success');
+          }
+        }
+      } catch (e) {
+        console.warn('No se pudo obtener la tasa BCV automáticamente:', e);
+        if (showFeedback) {
+          showToast('No se pudo consultar el BCV. Puede ingresar la tasa manualmente.', 'warning');
+        }
+      } finally {
+        if (btnIcon) btnIcon.classList.remove('fa-spin');
+      }
+    }
+
+    function attachEventListeners() {
+      // Tasa BCV
+      document.getElementById('global-bcv-rate').addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        if (!isNaN(val) && val > 0) {
+          state.bcvRate = val;
+          saveToLocalStorage();
+          calcEvalFormTotal();
+          renderDashboard();
+          renderEvaluationsTable();
+        }
+      });
+
+      // Cálculo automático de servicios
+      document.querySelectorAll('.service-calc').forEach(el => {
+        el.addEventListener('input', calcEvalFormTotal);
+        el.addEventListener('change', calcEvalFormTotal);
+      });
+
+      // Formularios
+      document.getElementById('eval-form').addEventListener('submit', handleEvalSubmit);
+      document.getElementById('comp-form').addEventListener('submit', handleCompSubmit);
+
+      // Filtros
+      ['filter-search', 'filter-company', 'filter-type', 'filter-billing', 'filter-aptitude'].forEach(id => {
+        document.getElementById(id).addEventListener('input', renderEvaluationsTable);
+        document.getElementById(id).addEventListener('change', renderEvaluationsTable);
+      });
+
+      // URL Sheets
+      document.getElementById('sheets-url').addEventListener('change', (e) => {
+        state.sheetsUrl = e.target.value.trim();
+        saveToLocalStorage();
+        updateSyncBadge();
+      });
+
+      // Modal Confirmación
+      document.getElementById('confirm-cancel-btn').addEventListener('click', closeConfirmModal);
+      document.getElementById('confirm-ok-btn').addEventListener('click', () => {
+        if (confirmCallback) confirmCallback();
+        closeConfirmModal();
+      });
+    }
+
+    // Persistencia LocalStorage
+    function saveToLocalStorage() {
+      localStorage.setItem('insularmed_sst_state_v1', JSON.stringify(state));
+    }
+
+    function loadFromLocalStorage() {
+      try {
+        const saved = localStorage.getItem('insularmed_sst_state_v1');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          state.companies = parsed.companies || [];
+          state.evaluations = parsed.evaluations || [];
+          state.bcvRate = parsed.bcvRate || 60.00;
+          state.sheetsUrl = parsed.sheetsUrl || '';
+        }
+      } catch (e) {
+        console.error('Error cargando localStorage:', e);
+      }
+    }
+
+    // Navegación de Pestañas
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.remove('tab-active', 'text-insular-blue');
+        btn.classList.add('text-slate-600');
+      });
+
+      document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+      const activeBtn = document.getElementById(`tab-btn-${tabName}`);
+      activeBtn.classList.add('tab-active');
+      activeBtn.classList.remove('text-slate-600');
+
+      if (tabName === 'dashboard') {
+        setTimeout(renderCharts, 50);
+      }
+      if (tabName === 'informes') {
+        generateReportPreview();
+      }
+    }
+
+    // Notificaciones Toast
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-red-600 text-white',
+        info: 'bg-insular-blue text-white',
+        warning: 'bg-amber-500 text-slate-950'
+      };
+      const icons = {
+        success: 'fa-circle-check',
+        error: 'fa-circle-xmark',
+        info: 'fa-circle-info',
+        warning: 'fa-triangle-exclamation'
+      };
+      const toast = document.createElement('div');
+      toast.className = `${colors[type]} px-4 py-3 rounded-xl shadow-lg flex items-center gap-2.5 text-xs font-semibold pointer-events-auto transition-all duration-300`;
+      toast.innerHTML = `<i class="fa-solid ${icons[type]} text-sm"></i><span>${message}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(10px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    // Modal Confirmación
+    function openConfirmModal(title, message, onConfirm) {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      confirmCallback = onConfirm;
+      const modal = document.getElementById('confirm-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeConfirmModal() {
+      const modal = document.getElementById('confirm-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      confirmCallback = null;
+    }
+
+    // Actualizar toda la interfaz
+    function refreshAllUI() {
+      document.getElementById('badge-eval-count').textContent = state.evaluations.length;
+      document.getElementById('badge-comp-count').textContent = state.companies.length;
+      populateCompanySelects();
+      renderDashboard();
+      renderEvaluationsTable();
+      renderCompaniesGrid();
+    }
+
+    function populateCompanySelects() {
+      const evalSelect = document.getElementById('eval-company');
+      const filterSelect = document.getElementById('filter-company');
+      const repSelect = document.getElementById('rep-company');
+
+      const prevEval = evalSelect.value;
+      const prevFilter = filterSelect.value;
+      const prevRep = repSelect.value;
+
+      evalSelect.innerHTML = '<option value="">Seleccione una empresa...</option>';
+      filterSelect.innerHTML = '<option value="">Todas las empresas</option>';
+      repSelect.innerHTML = '<option value="">Todas las empresas (Consolidado)</option>';
+
+      state.companies.forEach(c => {
+        evalSelect.innerHTML += `<option value="${c.id}">${c.name} (${c.rif})</option>`;
+        filterSelect.innerHTML += `<option value="${c.id}">${c.name}</option>`;
+        repSelect.innerHTML += `<option value="${c.id}">${c.name}</option>`;
+      });
+
+      if (prevEval) evalSelect.value = prevEval;
+      if (prevFilter) filterSelect.value = prevFilter;
+      if (prevRep) repSelect.value = prevRep;
+    }
+
+    // Cálculo de servicios del formulario
+    function calcEvalFormTotal() {
+      const medica = document.getElementById('chk-medica').checked ? (parseFloat(document.getElementById('amt-medica').value) || 0) : 0;
+      const psico = document.getElementById('chk-psico').checked ? (parseFloat(document.getElementById('amt-psico').value) || 0) : 0;
+      const perfil1 = document.getElementById('chk-perfil1').checked ? (parseFloat(document.getElementById('amt-perfil1').value) || 0) : 0;
+      const ingreso = document.getElementById('chk-ingreso').checked ? (parseFloat(document.getElementById('amt-ingreso').value) || 0) : 0;
+      const hiv = document.getElementById('chk-hiv').checked ? (parseFloat(document.getElementById('amt-hiv').value) || 0) : 0;
+      const especiales = parseFloat(document.getElementById('amt-especiales').value) || 0;
+
+      const total = medica + psico + perfil1 + ingreso + hiv + especiales;
+      document.getElementById('form-total-usd').textContent = `$${total.toFixed(2)}`;
+      document.getElementById('form-total-bs').textContent = `Bs. ${(total * state.bcvRate).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      return { medica, psico, perfil1, ingreso, hiv, especiales, total };
+    }
+
+    // Guardar Evaluación
+    function handleEvalSubmit(e) {
+      e.preventDefault();
+      const companyId = document.getElementById('eval-company').value;
+      const comp = state.companies.find(c => c.id === companyId);
+      if (!comp) {
+        showToast('Debe registrar o seleccionar una empresa cliente.', 'warning');
+        return;
+      }
+
+      const amounts = calcEvalFormTotal();
+      const id = document.getElementById('eval-id').value || ('EV-' + Date.now());
+
+      const evalData = {
+        id,
+        companyId: comp.id,
+        companyName: comp.name,
+        patient: document.getElementById('eval-patient').value.trim(),
+        doc: document.getElementById('eval-doc').value.trim(),
+        date: document.getElementById('eval-date').value,
+        type: document.getElementById('eval-type').value,
+        position: document.getElementById('eval-position').value.trim(),
+        medica: amounts.medica,
+        psico: amounts.psico,
+        perfil1: amounts.perfil1,
+        ingreso: amounts.ingreso,
+        hiv: amounts.hiv,
+        especialesDesc: document.getElementById('eval-especiales-desc').value.trim(),
+        especialesAmt: amounts.especiales,
+        totalUsd: amounts.total,
+        aptitude: document.getElementById('eval-aptitude').value,
+        restrictions: document.getElementById('eval-restrictions').value.trim(),
+        billingStatus: document.getElementById('eval-billing-status').value,
+        invoice: document.getElementById('eval-invoice').value.trim(),
+        payDate: document.getElementById('eval-pay-date').value,
+        notes: document.getElementById('eval-notes').value.trim()
+      };
+
+      const existingIdx = state.evaluations.findIndex(x => x.id === id);
+      if (existingIdx >= 0) {
+        state.evaluations[existingIdx] = evalData;
+        showToast('Evaluación actualizada correctamente.', 'success');
+      } else {
+        state.evaluations.unshift(evalData);
+        showToast('Evaluación registrada exitosamente.', 'success');
+      }
+
+      saveToLocalStorage();
+      resetEvalForm();
+      refreshAllUI();
+    }
+
+    function editEval(id) {
+      const ev = state.evaluations.find(x => x.id === id);
+      if (!ev) return;
+      document.getElementById('eval-id').value = ev.id;
+      document.getElementById('eval-company').value = ev.companyId;
+      document.getElementById('eval-date').value = ev.date;
+      document.getElementById('eval-type').value = ev.type;
+      document.getElementById('eval-patient').value = ev.patient;
+      document.getElementById('eval-doc').value = ev.doc;
+      document.getElementById('eval-position').value = ev.position;
+
+      document.getElementById('chk-medica').checked = ev.medica > 0;
+      document.getElementById('amt-medica').value = ev.medica > 0 ? ev.medica : 15;
+      document.getElementById('chk-psico').checked = ev.psico > 0;
+      document.getElementById('amt-psico').value = ev.psico > 0 ? ev.psico : 15;
+      document.getElementById('chk-perfil1').checked = ev.perfil1 > 0;
+      document.getElementById('amt-perfil1').value = ev.perfil1 > 0 ? ev.perfil1 : 10;
+      document.getElementById('chk-ingreso').checked = ev.ingreso > 0;
+      document.getElementById('amt-ingreso').value = ev.ingreso > 0 ? ev.ingreso : 23;
+      document.getElementById('chk-hiv').checked = ev.hiv > 0;
+      document.getElementById('amt-hiv').value = ev.hiv > 0 ? ev.hiv : 11;
+      document.getElementById('amt-especiales').value = ev.especialesAmt || 0;
+      document.getElementById('eval-especiales-desc').value = ev.especialesDesc || '';
+
+      document.getElementById('eval-aptitude').value = ev.aptitude;
+      document.getElementById('eval-billing-status').value = ev.billingStatus;
+      document.getElementById('eval-invoice').value = ev.invoice || '';
+      document.getElementById('eval-pay-date').value = ev.payDate || '';
+      document.getElementById('eval-restrictions').value = ev.restrictions || '';
+      document.getElementById('eval-notes').value = ev.notes || '';
+
+      document.getElementById('eval-form-title').innerHTML = '<i class="fa-solid fa-pen-to-square text-amber-500"></i> Editar Evaluación Médica';
+      document.getElementById('eval-submit-btn').innerHTML = '<i class="fa-solid fa-check"></i> Actualizar Evaluación';
+      calcEvalFormTotal();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function deleteEval(id) {
+      openConfirmModal('Eliminar Evaluación', '¿Está seguro de eliminar este registro médico y de facturación?', () => {
+        state.evaluations = state.evaluations.filter(x => x.id !== id);
+        saveToLocalStorage();
+        refreshAllUI();
+        showToast('Evaluación eliminada.', 'info');
+      });
+    }
+
+    function resetEvalForm() {
+      document.getElementById('eval-form').reset();
+      document.getElementById('eval-id').value = '';
+      document.getElementById('eval-date').value = new Date().toISOString().split('T')[0];
+      document.getElementById('chk-medica').checked = true;
+      document.getElementById('amt-medica').value = 15;
+      document.getElementById('amt-psico').value = 15;
+      document.getElementById('amt-perfil1').value = 10;
+      document.getElementById('amt-ingreso').value = 23;
+      document.getElementById('amt-hiv').value = 11;
+      document.getElementById('amt-especiales').value = 0;
+      document.getElementById('eval-form-title').innerHTML = '<i class="fa-solid fa-user-plus text-insular-blue"></i> Registrar Nueva Evaluación Médica Ocupacional';
+      document.getElementById('eval-submit-btn').innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Guardar Evaluación';
+      calcEvalFormTotal();
+    }
+
+    // Render Tabla Evaluaciones
+    function getBadgeAptitude(apt) {
+      const map = {
+        'Apto': 'bg-green-100 text-green-800 border-green-200',
+        'Apto con Restricciones': 'bg-amber-100 text-amber-800 border-amber-200',
+        'Apto con Observaciones': 'bg-blue-100 text-blue-800 border-blue-200',
+        'No Apto Temporal': 'bg-orange-100 text-orange-800 border-orange-200',
+        'No Apto Definitivo': 'bg-red-100 text-red-800 border-red-200',
+        'En Espera de Resultados': 'bg-slate-100 text-slate-700 border-slate-200'
+      };
+      return map[apt] || 'bg-slate-100 text-slate-700';
+    }
+
+    function getBadgeBilling(status) {
+      const map = {
+        'Pagado': 'bg-emerald-100 text-emerald-800',
+        'Facturado': 'bg-blue-100 text-blue-800',
+        'Parcial': 'bg-amber-100 text-amber-800',
+        'Pendiente': 'bg-red-100 text-red-800',
+        'Anulado': 'bg-slate-200 text-slate-600 line-through'
+      };
+      return map[status] || 'bg-slate-100 text-slate-700';
+    }
+
+    function renderEvaluationsTable() {
+      const tbody = document.getElementById('evals-table-body');
+      const q = document.getElementById('filter-search').value.toLowerCase();
+      const fComp = document.getElementById('filter-company').value;
+      const fType = document.getElementById('filter-type').value;
+      const fBill = document.getElementById('filter-billing').value;
+      const fApt = document.getElementById('filter-aptitude').value;
+
+      const filtered = state.evaluations.filter(ev => {
+        if (fComp && ev.companyId !== fComp) return false;
+        if (fType && ev.type !== fType) return false;
+        if (fBill && ev.billingStatus !== fBill) return false;
+        if (fApt && ev.aptitude !== fApt) return false;
+        if (q) {
+          const text = `${ev.patient} ${ev.doc} ${ev.position} ${ev.companyName} ${ev.invoice || ''}`.toLowerCase();
+          if (!text.includes(q)) return false;
+        }
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" class="px-4 py-10 text-center text-slate-400">No se encontraron evaluaciones registradas.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(ev => `
+        <tr class="hover:bg-slate-50 transition">
+          <td class="px-4 py-3 whitespace-nowrap font-medium text-slate-700">${ev.date}</td>
+          <td class="px-4 py-3 font-semibold text-slate-900">${ev.companyName}</td>
+          <td class="px-4 py-3">
+            <div class="font-bold text-slate-800">${ev.patient}</div>
+            <div class="text-[11px] text-slate-500">${ev.doc}</div>
+          </td>
+          <td class="px-4 py-3">
+            <div class="text-slate-800 font-medium">${ev.type}</div>
+            <div class="text-[11px] text-slate-500">${ev.position}</div>
+          </td>
+          <td class="px-4 py-3">
+            <span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold border ${getBadgeAptitude(ev.aptitude)}">${ev.aptitude}</span>
+          </td>
+          <td class="px-4 py-3 text-right whitespace-nowrap">
+            <div class="font-extrabold text-slate-900">$${ev.totalUsd.toFixed(2)}</div>
+            <div class="text-[10px] text-slate-500">Bs. ${(ev.totalUsd * state.bcvRate).toLocaleString('es-VE', { maximumFractionDigits: 2 })}</div>
+          </td>
+          <td class="px-4 py-3">
+            <span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold ${getBadgeBilling(ev.billingStatus)}">${ev.billingStatus}</span>
+            ${ev.invoice ? `<div class="text-[10px] text-slate-500 mt-0.5">${ev.invoice}</div>` : ''}
+          </td>
+          <td class="px-4 py-3 text-center whitespace-nowrap">
+            <button onclick="editEval('${ev.id}')" class="text-insular-blue hover:bg-blue-50 p-1.5 rounded-lg transition" title="Editar">
+              <i class="fa-solid fa-pen-to-square"></i>
+            </button>
+            <button onclick="deleteEval('${ev.id}')" class="text-insular-red hover:bg-red-50 p-1.5 rounded-lg transition" title="Eliminar">
+              <i class="fa-solid fa-trash-can"></i>
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    // Gestión de Empresas
+    function handleCompSubmit(e) {
+      e.preventDefault();
+      const id = document.getElementById('comp-id').value || ('EMP-' + Date.now());
+      const compData = {
+        id,
+        name: document.getElementById('comp-name').value.trim(),
+        rif: document.getElementById('comp-rif').value.trim(),
+        contact: document.getElementById('comp-contact').value.trim(),
+        phone: document.getElementById('comp-phone').value.trim(),
+        email: document.getElementById('comp-email').value.trim(),
+        sector: document.getElementById('comp-sector').value.trim(),
+        address: document.getElementById('comp-address').value.trim()
+      };
+
+      const idx = state.companies.findIndex(x => x.id === id);
+      if (idx >= 0) {
+        state.companies[idx] = compData;
+        // Actualizar nombre en evaluaciones vinculadas
+        state.evaluations.forEach(ev => { if (ev.companyId === id) ev.companyName = compData.name; });
+        showToast('Empresa actualizada.', 'success');
+      } else {
+        state.companies.push(compData);
+        showToast('Empresa registrada.', 'success');
+      }
+
+      saveToLocalStorage();
+      resetCompForm();
+      refreshAllUI();
+    }
+
+    function editComp(id) {
+      const c = state.companies.find(x => x.id === id);
+      if (!c) return;
+      document.getElementById('comp-id').value = c.id;
+      document.getElementById('comp-name').value = c.name;
+      document.getElementById('comp-rif').value = c.rif;
+      document.getElementById('comp-contact').value = c.contact || '';
+      document.getElementById('comp-phone').value = c.phone || '';
+      document.getElementById('comp-email').value = c.email || '';
+      document.getElementById('comp-sector').value = c.sector || '';
+      document.getElementById('comp-address').value = c.address || '';
+      document.getElementById('comp-form-title').innerHTML = '<i class="fa-solid fa-pen-to-square text-amber-500"></i> Editar Empresa Cliente';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function deleteComp(id) {
+      openConfirmModal('Eliminar Empresa', '¿Eliminar esta empresa cliente? Las evaluaciones previas conservarán su nombre histórico.', () => {
+        state.companies = state.companies.filter(x => x.id !== id);
+        saveToLocalStorage();
+        refreshAllUI();
+        showToast('Empresa eliminada.', 'info');
+      });
+    }
+
+    function resetCompForm() {
+      document.getElementById('comp-form').reset();
+      document.getElementById('comp-id').value = '';
+      document.getElementById('comp-form-title').innerHTML = '<i class="fa-solid fa-building-circle-check text-insular-blue"></i> Registrar / Editar Empresa Cliente';
+    }
+
+    function renderCompaniesGrid() {
+      const grid = document.getElementById('companies-grid');
+      if (state.companies.length === 0) {
+        grid.innerHTML = `<div class="col-span-full bg-white rounded-2xl p-10 text-center text-slate-400 border border-dashed border-slate-300">No hay empresas registradas aún.</div>`;
+        return;
+      }
+
+      grid.innerHTML = state.companies.map(c => {
+        const evals = state.evaluations.filter(e => e.companyId === c.id && e.billingStatus !== 'Anulado');
+        const total = evals.reduce((s, e) => s + e.totalUsd, 0);
+        return `
+          <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex flex-col justify-between gap-4 hover:shadow-md transition">
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <h3 class="font-bold text-slate-900 text-sm leading-snug">${c.name}</h3>
+                <span class="bg-blue-50 text-insular-blue text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0">${c.rif}</span>
+              </div>
+              <p class="text-[11px] text-slate-500 mt-1"><i class="fa-solid fa-industry mr-1"></i>${c.sector || 'Sector no especificado'}</p>
+              <div class="mt-3 space-y-1 text-xs text-slate-600">
+                <div><i class="fa-solid fa-user-tie w-4 text-slate-400"></i> ${c.contact || 'Sin contacto'}</div>
+                <div><i class="fa-solid fa-phone w-4 text-slate-400"></i> ${c.phone || 'Sin teléfono'}</div>
+                <div><i class="fa-solid fa-envelope w-4 text-slate-400"></i> ${c.email || 'Sin correo'}</div>
+              </div>
+            </div>
+            <div class="pt-3 border-t border-slate-100 flex items-center justify-between">
+              <div class="text-xs">
+                <span class="font-bold text-slate-900">${evals.length}</span> evals · <span class="font-bold text-insular-green">$${total.toFixed(2)}</span>
+              </div>
+              <div class="flex gap-1">
+                <button onclick="editComp('${c.id}')" class="p-1.5 text-insular-blue hover:bg-blue-50 rounded-lg" title="Editar"><i class="fa-solid fa-pen-to-square"></i></button>
+                <button onclick="deleteComp('${c.id}')" class="p-1.5 text-insular-red hover:bg-red-50 rounded-lg" title="Eliminar"><i class="fa-solid fa-trash-can"></i></button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Dashboard & KPIs
+    function renderDashboard() {
+      const validEvals = state.evaluations.filter(e => e.billingStatus !== 'Anulado');
+      const totalUsd = validEvals.reduce((sum, e) => sum + e.totalUsd, 0);
+      const pendingUsd = validEvals.filter(e => e.billingStatus === 'Pendiente' || e.billingStatus === 'Parcial' || e.billingStatus === 'Facturado').reduce((sum, e) => sum + e.totalUsd, 0);
+      const aptosCount = validEvals.filter(e => e.aptitude === 'Apto' || e.aptitude === 'Apto con Restricciones' || e.aptitude === 'Apto con Observaciones').length;
+      const aptRate = validEvals.length > 0 ? Math.round((aptosCount / validEvals.length) * 100) : 0;
+
+      document.getElementById('kpi-total-evals').textContent = state.evaluations.length;
+      document.getElementById('kpi-total-companies').textContent = state.companies.length;
+      document.getElementById('kpi-total-billed').textContent = `$${totalUsd.toFixed(2)}`;
+      document.getElementById('kpi-total-billed-bs').textContent = `Bs. ${(totalUsd * state.bcvRate).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      document.getElementById('kpi-total-pending').textContent = `$${pendingUsd.toFixed(2)}`;
+      document.getElementById('kpi-total-pending-bs').textContent = `Bs. ${(pendingUsd * state.bcvRate).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      document.getElementById('kpi-aptitude-rate').textContent = `${aptRate}%`;
+
+      renderCharts();
+    }
+
+    function renderCharts() {
+      const countBy = (arr, key) => arr.reduce((acc, item) => {
+        const k = item[key] || 'Otro';
+        acc[k] = (acc[k] || 0) + 1;
+        return acc;
+      }, {});
+
+      const destroyChart = (id) => { if (charts[id]) charts[id].destroy(); };
+
+      // 1. Por Empresa
+      destroyChart('company');
+      const byComp = countBy(state.evaluations, 'companyName');
+      charts.company = new Chart(document.getElementById('chart-by-company'), {
+        type: 'bar',
+        data: {
+          labels: Object.keys(byComp),
+          datasets: [{ label: 'Evaluaciones', data: Object.values(byComp), backgroundColor: '#0056b3', borderRadius: 6 }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+      });
+
+      // 2. Por Tipo
+      destroyChart('type');
+      const byType = countBy(state.evaluations, 'type');
+      charts.type = new Chart(document.getElementById('chart-by-type'), {
+        type: 'bar',
+        data: {
+          labels: Object.keys(byType),
+          datasets: [{ label: 'Cantidad', data: Object.values(byType), backgroundColor: '#1e40af', borderRadius: 6 }]
+        },
+        options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+      });
+
+      // 3. Aptitud
+      destroyChart('aptitude');
+      const byApt = countBy(state.evaluations, 'aptitude');
+      charts.aptitude = new Chart(document.getElementById('chart-aptitude'), {
+        type: 'doughnut',
+        data: {
+          labels: Object.keys(byApt),
+          datasets: [{
+            data: Object.values(byApt),
+            backgroundColor: ['#16a34a', '#d97706', '#0056b3', '#f97316', '#dc2626', '#94a3b8']
+          }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } } }
+      });
+
+      // 4. Cobro
+      destroyChart('billing');
+      const byBill = countBy(state.evaluations, 'billingStatus');
+      charts.billing = new Chart(document.getElementById('chart-billing'), {
+        type: 'pie',
+        data: {
+          labels: Object.keys(byBill),
+          datasets: [{
+            data: Object.values(byBill),
+            backgroundColor: ['#16a34a', '#0056b3', '#d97706', '#dc2626', '#64748b']
+          }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } } }
+      });
+    }
+
+    // ==================== MÓDULO INFORMES PDF ====================
+    function initYearSelector() {
+      const sel = document.getElementById('rep-year');
+      const curr = new Date().getFullYear();
+      for (let y = curr + 1; y >= curr - 4; y--) {
+        sel.innerHTML += `<option value="${y}" ${y === curr ? 'selected' : ''}>${y}</option>`;
+      }
+    }
+
+    function toggleReportPeriodInputs() {
+      const type = document.getElementById('rep-period-type').value;
+      document.getElementById('rep-input-year').classList.toggle('hidden', type === 'custom');
+      document.getElementById('rep-input-month').classList.toggle('hidden', type !== 'monthly');
+      document.getElementById('rep-input-quarter').classList.toggle('hidden', type !== 'quarterly');
+      document.getElementById('rep-input-semester').classList.toggle('hidden', type !== 'semiannual');
+      document.getElementById('rep-input-custom-start').classList.toggle('hidden', type !== 'custom');
+      document.getElementById('rep-input-custom-end').classList.toggle('hidden', type !== 'custom');
+    }
+
+    function getReportFilteredData() {
+      const compId = document.getElementById('rep-company').value;
+      const pType = document.getElementById('rep-period-type').value;
+      const year = document.getElementById('rep-year').value;
+      let start = '', end = '', periodLabel = '';
+
+      if (pType === 'monthly') {
+        const m = document.getElementById('rep-month').value;
+        const mText = document.getElementById('rep-month').options[document.getElementById('rep-month').selectedIndex].text;
+        start = `${year}-${m}-01`;
+        end = `${year}-${m}-31`;
+        periodLabel = `Mensual: ${mText} ${year}`;
+      } else if (pType === 'quarterly') {
+        const q = document.getElementById('rep-quarter').value;
+        const ranges = { Q1: ['01-01', '03-31', '1er Trimestre'], Q2: ['04-01', '06-30', '2do Trimestre'], Q3: ['07-01', '09-30', '3er Trimestre'], Q4: ['10-01', '12-31', '4to Trimestre'] };
+        start = `${year}-${ranges[q][0]}`;
+        end = `${year}-${ranges[q][1]}`;
+        periodLabel = `Trimestral: ${ranges[q][2]} ${year}`;
+      } else if (pType === 'semiannual') {
+        const s = document.getElementById('rep-semester').value;
+        start = s === 'S1' ? `${year}-01-01` : `${year}-07-01`;
+        end = s === 'S1' ? `${year}-06-30` : `${year}-12-31`;
+        periodLabel = `Semestral: ${s === 'S1' ? '1er Semestre' : '2do Semestre'} ${year}`;
+      } else {
+        start = document.getElementById('rep-start-date').value || '2000-01-01';
+        end = document.getElementById('rep-end-date').value || '2099-12-31';
+        periodLabel = `Del ${start} al ${end}`;
+      }
+
+      const items = state.evaluations.filter(ev => {
+        if (compId && ev.companyId !== compId) return false;
+        if (ev.date < start || ev.date > end) return false;
+        return true;
+      });
+
+      const comp = state.companies.find(c => c.id === compId) || null;
+      return { items, comp, periodLabel };
+    }
+
+    function generateReportPreview() {
+      const { items, comp, periodLabel } = getReportFilteredData();
+      const valid = items.filter(e => e.billingStatus !== 'Anulado');
+      const totalUsd = valid.reduce((s, e) => s + e.totalUsd, 0);
+      const pendingUsd = valid.filter(e => ['Pendiente', 'Parcial', 'Facturado'].includes(e.billingStatus)).reduce((s, e) => s + e.totalUsd, 0);
+      const paidUsd = valid.filter(e => e.billingStatus === 'Pagado').reduce((s, e) => s + e.totalUsd, 0);
+      const aptos = valid.filter(e => e.aptitude === 'Apto').length;
+      const restricciones = valid.filter(e => e.aptitude === 'Apto con Restricciones' || e.aptitude === 'Apto con Observaciones').length;
+      const noAptos = valid.filter(e => e.aptitude.includes('No Apto')).length;
+
+      const container = document.getElementById('report-preview-container');
+      container.innerHTML = `
+        <!-- Membrete -->
+        <div class="flex items-start justify-between border-b-2 border-[#0056b3] pb-4 mb-5">
+          <div class="flex items-center gap-3">
+            <!-- Coloque su archivo logo-insularmed.png en la misma carpeta que este archivo HTML -->
+            <img src="logo-insularmed.png" alt="Logo Insularmed" class="w-14 h-14 object-contain shrink-0"
+              onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
+            <svg style="display:none;" viewBox="0 0 64 64" class="w-14 h-14 shrink-0" xmlns="http://www.w3.org/2000/svg">
+              <circle cx="32" cy="32" r="30" fill="#eff6ff" stroke="#0056b3" stroke-width="3"/>
+              <path d="M26 14h12v12h12v12H38v12H26V38H14V26h12V14z" fill="#0056b3"/>
+              <path d="M10 34h12l4-8 6 16 5-12 3 4h14" fill="none" stroke="#dc2626" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <div>
+              <h1 class="text-xl font-extrabold text-[#0056b3] leading-tight">INSULARMED SST</h1>
+              <p class="text-[11px] font-semibold text-slate-600">Unidad de Salud Ocupacional y Seguridad Industrial</p>
+	      <p class="text-[11px] font-semibold text-slate-600">RIF:J-50163787-3 • INPSASEL Reg. N°:NUE-873-2023•</p>
+              <p class="text-[10px] text-slate-500">Los Robles, Estado Nueva Esparta, Venezuela · LOPCYMAT / NT-01-2008 / NT-04-2023</p>
+            </div>
+          </div>
+          <div class="text-right">
+            <span class="inline-block bg-[#0056b3] text-white text-[10px] font-bold px-2.5 py-1 rounded uppercase tracking-wider">Informe Ejecutivo</span>
+            <p class="text-xs font-bold text-slate-800 mt-1">${periodLabel}</p>
+            <p class="text-[10px] text-slate-500">Emisión: ${new Date().toLocaleDateString('es-VE')}</p>
+          </div>
+        </div>
+
+        <!-- Datos Empresa -->
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 mb-5 text-xs grid grid-cols-2 gap-2">
+          <div><span class="font-bold text-slate-500">Empresa Cliente:</span> <span class="font-bold text-slate-900">${comp ? comp.name : 'CONSOLIDADO GENERAL'}</span></div>
+          <div><span class="font-bold text-slate-500">RIF:</span> <span class="text-slate-800">${comp ? comp.rif : 'Múltiples'}</span></div>
+          <div><span class="font-bold text-slate-500">Contacto RRHH/SSL:</span> <span class="text-slate-800">${comp ? (comp.contact || 'N/A') : 'N/A'}</span></div>
+          <div><span class="font-bold text-slate-500">Tasa BCV Referencial:</span> <span class="text-slate-800">Bs. ${state.bcvRate.toFixed(2)} / $</span></div>
+        </div>
+
+        <!-- KPIs del Periodo -->
+        <div class="grid grid-cols-4 gap-3 mb-5 text-center">
+          <div class="border border-slate-200 rounded-xl p-2.5">
+            <div class="text-[10px] font-bold text-slate-500 uppercase">Evaluados</div>
+            <div class="text-xl font-extrabold text-slate-900">${items.length}</div>
+          </div>
+          <div class="border border-green-200 bg-green-50 rounded-xl p-2.5">
+            <div class="text-[10px] font-bold text-green-700 uppercase">Aptos</div>
+            <div class="text-xl font-extrabold text-green-800">${aptos}</div>
+          </div>
+          <div class="border border-amber-200 bg-amber-50 rounded-xl p-2.5">
+            <div class="text-[10px] font-bold text-amber-700 uppercase">Restricciones</div>
+            <div class="text-xl font-extrabold text-amber-800">${restricciones}</div>
+          </div>
+          <div class="border border-red-200 bg-red-50 rounded-xl p-2.5">
+            <div class="text-[10px] font-bold text-red-700 uppercase">No Aptos</div>
+            <div class="text-xl font-extrabold text-red-800">${noAptos}</div>
+          </div>
+        </div>
+
+        <!-- Tabla Detalle -->
+        <h3 class="text-xs font-bold text-[#0056b3] uppercase tracking-wider mb-2">Detalle de Trabajadores Evaluados</h3>
+        <table class="w-full border-collapse text-[10px] mb-5">
+          <thead>
+            <tr class="bg-[#0056b3] text-white">
+              <th class="border border-blue-800 px-2 py-1.5 text-left">Fecha</th>
+              <th class="border border-blue-800 px-2 py-1.5 text-left">Trabajador / C.I.</th>
+              <th class="border border-blue-800 px-2 py-1.5 text-left">Tipo / Cargo</th>
+              <th class="border border-blue-800 px-2 py-1.5 text-left">Aptitud Médica</th>
+              <th class="border border-blue-800 px-2 py-1.5 text-left">Servicios</th>
+              <th class="border border-blue-800 px-2 py-1.5 text-right">Monto $</th>
+              <th class="border border-blue-800 px-2 py-1.5 text-center">Estatus</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${items.length === 0 ? `<tr><td colspan="7" class="border border-slate-200 px-2 py-6 text-center text-slate-400">Sin registros en este periodo.</td></tr>` :
+              items.map(ev => {
+                const srv = [];
+                if (ev.medica > 0) srv.push('Med');
+                if (ev.psico > 0) srv.push('Psico');
+                if (ev.perfil1 > 0) srv.push('P1');
+                if (ev.ingreso > 0) srv.push('Ing');
+                if (ev.hiv > 0) srv.push('HIV');
+                if (ev.especialesAmt > 0) srv.push(ev.especialesDesc || 'Esp');
+                return `
+                  <tr class="odd:bg-white even:bg-slate-50">
+                    <td class="border border-slate-200 px-2 py-1.5 whitespace-nowrap">${ev.date}</td>
+                    <td class="border border-slate-200 px-2 py-1.5"><strong>${ev.patient}</strong><br><span class="text-slate-500">${ev.doc}</span></td>
+                    <td class="border border-slate-200 px-2 py-1.5">${ev.type}<br><span class="text-slate-500">${ev.position}</span></td>
+                    <td class="border border-slate-200 px-2 py-1.5 font-semibold">${ev.aptitude}</td>
+                    <td class="border border-slate-200 px-2 py-1.5">${srv.join(', ')}</td>
+                    <td class="border border-slate-200 px-2 py-1.5 text-right font-bold">$${ev.totalUsd.toFixed(2)}</td>
+                    <td class="border border-slate-200 px-2 py-1.5 text-center">${ev.billingStatus}</td>
+                  </tr>
+                `;
+              }).join('')}
+          </tbody>
+        </table>
+
+        <!-- Resumen Financiero -->
+        <div class="flex justify-end mb-6">
+          <div class="w-72 border border-slate-300 rounded-xl overflow-hidden text-xs">
+            <div class="bg-slate-100 px-3 py-1.5 font-bold text-slate-700 border-b border-slate-300">Resumen Financiero del Periodo</div>
+            <div class="p-3 space-y-1">
+              <div class="flex justify-between"><span>Total Facturado:</span><strong>$${totalUsd.toFixed(2)}</strong></div>
+              <div class="flex justify-between text-emerald-700"><span>Total Pagado:</span><strong>$${paidUsd.toFixed(2)}</strong></div>
+              <div class="flex justify-between text-red-600"><span>Saldo Pendiente:</span><strong>$${pendingUsd.toFixed(2)}</strong></div>
+              <div class="flex justify-between border-t border-slate-200 pt-1 text-[11px] text-slate-500">
+                <span>Ref. Bolívares (BCV):</span><span>Bs. ${(totalUsd * state.bcvRate).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Confidencialidad y Firmas -->
+        <div class="border-t border-slate-200 pt-4 text-[10px] text-slate-500">
+          <p class="mb-8"><strong>Nota de Confidencialidad Médica:</strong> De conformidad con la LOPCYMAT y normas técnicas vigentes, este informe omite diagnósticos clínicos confidenciales e indica únicamente el estatus de aptitud laboral y recomendaciones preventivas para la gestión del Servicio de Seguridad y Salud en el Trabajo (SST).</p>
+          <div class="grid grid-cols-2 gap-12 text-center pt-6">
+            <div>
+              <div class="border-t border-slate-400 pt-1 font-bold text-slate-700">Lcdo. Esp. Emiluis Lárez / Coordinación SST</div>
+              <div>MPPS/SACS:28.255 - CENE N°: 183</div>
+ 	      <div>INPSASEL: CP-04645-T</div>
+              <div>Insularmed — Sello y Firma</div>
+            </div>
+            <div>
+              <div class="border-t border-slate-400 pt-1 font-bold text-slate-700">Recibido por Empresa Cliente</div>
+              <div>Firma, Nombre y Sello RRHH / SSL</div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function downloadReportPDF() {
+      generateReportPreview();
+      const element = document.getElementById('report-preview-container');
+      const { comp, periodLabel } = getReportFilteredData();
+      const filename = `Informe_Insularmed_${(comp ? comp.name : 'Consolidado').replace(/[^a-zA-Z0-9]/g, '_')}_${periodLabel.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`;
+
+      showToast('Generando archivo PDF...', 'info');
+      html2pdf().set({
+        margin: [0.3, 0.3, 0.3, 0.3],
+        filename,
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: { scale: 2, useCORS: true },
+        jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' }
+      }).from(element).save().then(() => {
+        showToast('PDF descargado correctamente.', 'success');
+      }).catch(() => {
+        showToast('Error al generar PDF.', 'error');
+      });
+    }
+
+    function shareReportWhatsApp() {
+      const { items, comp, periodLabel } = getReportFilteredData();
+      const totalUsd = items.filter(e => e.billingStatus !== 'Anulado').reduce((s, e) => s + e.totalUsd, 0);
+      const pendingUsd = items.filter(e => ['Pendiente', 'Parcial', 'Facturado'].includes(e.billingStatus)).reduce((s, e) => s + e.totalUsd, 0);
+      const text = `*Insularmed SST - Resumen de Evaluaciones*\nEmpresa: ${comp ? comp.name : 'Consolidado'}\nPeriodo: ${periodLabel}\nTotal Evaluados: ${items.length}\nTotal Facturado: $${totalUsd.toFixed(2)}\nPendiente por Cobrar: $${pendingUsd.toFixed(2)}\nTasa BCV: Bs. ${state.bcvRate.toFixed(2)}/$`;
+      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+    }
+
+    // ==================== GOOGLE SHEETS SYNC ====================
+    function updateSyncBadge(status = 'idle') {
+      const dot = document.getElementById('sync-dot');
+      const txt = document.getElementById('sync-text');
+      if (!state.sheetsUrl) {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
+        txt.textContent = 'Local (Sin Sync)';
+      } else if (status === 'ok') {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+        txt.textContent = 'Sheets Conectado';
+      } else if (status === 'err') {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-red-500';
+        txt.textContent = 'Error Sync';
+      } else {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-sky-300';
+        txt.textContent = 'Sheets Configurado';
+      }
+    }
+
+    async function testSheetsConnection() {
+      const url = document.getElementById('sheets-url').value.trim();
+      if (!url) return showToast('Pegue primero la URL de Google Apps Script.', 'warning');
+      state.sheetsUrl = url;
+      saveToLocalStorage();
+      showToast('Probando conexión...', 'info');
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data.ok) {
+          updateSyncBadge('ok');
+          showToast('Conexión exitosa con Google Sheets.', 'success');
+        } else {
+          throw new Error();
+        }
+      } catch (e) {
+        updateSyncBadge('err');
+        showToast('No se pudo conectar. Verifique permisos de Web App.', 'error');
+      }
+    }
+
+    async function pushToGoogleSheets() {
+      const url = document.getElementById('sheets-url').value.trim();
+      if (!url) return showToast('Pegue primero la URL de Google Apps Script.', 'warning');
+      state.sheetsUrl = url;
+      saveToLocalStorage();
+      showToast('Enviando datos a Google Sheets...', 'info');
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ companies: state.companies, evaluations: state.evaluations })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          updateSyncBadge('ok');
+          showToast('Datos sincronizados en Google Sheets.', 'success');
+        } else {
+          throw new Error();
+        }
+      } catch (e) {
+        updateSyncBadge('err');
+        showToast('Error al enviar datos a Google Sheets.', 'error');
+      }
+    }
+
+    async function pullFromGoogleSheets() {
+      const url = document.getElementById('sheets-url').value.trim();
+      if (!url) return showToast('Pegue primero la URL de Google Apps Script.', 'warning');
+      state.sheetsUrl = url;
+      saveToLocalStorage();
+      showToast('Cargando datos desde Google Sheets...', 'info');
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data.ok) {
+          state.companies = data.companies || [];
+          state.evaluations = data.evaluations || [];
+          saveToLocalStorage();
+          refreshAllUI();
+          updateSyncBadge('ok');
+          showToast('Datos cargados desde Google Sheets.', 'success');
+        } else {
+          throw new Error();
+        }
+      } catch (e) {
+        updateSyncBadge('err');
+        showToast('Error al cargar datos desde Google Sheets.', 'error');
+      }
+    }
+
+    function copyAppsScript() {
+      const ta = document.getElementById('apps-script-code');
+      ta.select();
+      document.execCommand('copy');
+      showToast('Código Code.gs copiado al portapapeles.', 'success');
+    }
+
+    function exportToCSV() {
+      if (state.evaluations.length === 0) return showToast('No hay datos para exportar.', 'warning');
+      const headers = ['ID', 'Empresa', 'Paciente', 'Documento', 'Fecha', 'Tipo', 'Cargo', 'EvalMedica', 'EvalPsicologica', 'Perfil1', 'PerfilIngreso', 'HIV', 'EspecialesDesc', 'EspecialesMonto', 'TotalUSD', 'Aptitud', 'Restricciones', 'EstatusCobro', 'Factura', 'FechaPago', 'Observaciones'];
+      const rows = state.evaluations.map(e => [
+        e.id, e.companyName, e.patient, e.doc, e.date, e.type, e.position, e.medica, e.psico, e.perfil1, e.ingreso, e.hiv, e.especialesDesc, e.especialesAmt, e.totalUsd, e.aptitude, e.restrictions, e.billingStatus, e.invoice, e.payDate, e.notes
+      ].map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','));
+
+      const csv = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `Insularmed_Evaluaciones_${new Date().toISOString().split('T')[0]}.csv`;
+      link.click();
+      showToast('Archivo CSV descargado.', 'success');
+    }
+
+    // ==================== DATOS DEMO ====================
+    function loadDemoDataPrompt() {
+      openConfirmModal('Cargar Datos Demo', '¿Desea cargar empresas y evaluaciones médicas realistas de demostración? Esto reemplazará los datos locales actuales.', () => {
+        const y = new Date().getFullYear();
+        const m = String(new Date().getMonth() + 1).padStart(2, '0');
+
+        state.companies = [
+          { id: 'EMP-1', name: 'Hotel Boutique Perla del Caribe C.A.', rif: 'J-31245678-9', contact: 'Lic. Andrea Salazar', phone: '0414-7912233', email: 'rrhh@perladelcaribe.com', sector: 'Hotelería y Turismo', address: 'Pampatar, Nueva Esparta' },
+          { id: 'EMP-2', name: 'Distribuidora Marítima Insular C.A.', rif: 'J-40987654-1', contact: 'Ing. Roberto Méndez', phone: '0412-3548899', email: 'ssl@maritimainsular.com', sector: 'Logística y Alimentos', address: 'Porlamar, Nueva Esparta' },
+          { id: 'EMP-3', name: 'Constructora Bahía Dorada S.A.', rif: 'J-29876543-0', contact: 'Lic. Carla Núñez', phone: '0424-8821100', email: 'talento@bahiadorada.com', sector: 'Construcción', address: 'Los Robles, Nueva Esparta' }
+        ];
+
+        state.evaluations = [
+          { id: 'EV-101', companyId: 'EMP-1', companyName: 'Hotel Boutique Perla del Caribe C.A.', patient: 'María Gabriela López', doc: 'V-22456123', date: `${y}-${m}-04`, type: 'Pre-empleo / Ingreso', position: 'Recepcionista Bilingüe', medica: 15, psico: 15, perfil1: 0, ingreso: 23, hiv: 11, especialesDesc: '', especialesAmt: 0, totalUsd: 64, aptitude: 'Apto', restrictions: '', billingStatus: 'Pagado', invoice: 'FAC-00412', payDate: `${y}-${m}-05`, notes: 'Pago por transferencia' },
+          { id: 'EV-102', companyId: 'EMP-1', companyName: 'Hotel Boutique Perla del Caribe C.A.', patient: 'José Gregorio Rivas', doc: 'V-16789456', date: `${y}-${m}-08`, type: 'Periódica', position: 'Cocinero Jefe', medica: 15, psico: 0, perfil1: 10, ingreso: 0, hiv: 0, especialesDesc: '', especialesAmt: 0, totalUsd: 25, aptitude: 'Apto con Observaciones', restrictions: 'Control nutricional anual.', billingStatus: 'Facturado', invoice: 'FAC-00418', payDate: '', notes: '' },
+          { id: 'EV-103', companyId: 'EMP-2', companyName: 'Distribuidora Marítima Insular C.A.', patient: 'Luis Alfredo Mendoza', doc: 'V-19234567', date: `${y}-${m}-10`, type: 'Pre-empleo / Ingreso', position: 'Chofer de Carga', medica: 15, psico: 15, perfil1: 0, ingreso: 23, hiv: 11, especialesDesc: 'Audiometría', especialesAmt: 20, totalUsd: 84, aptitude: 'Apto con Restricciones', restrictions: 'Uso obligatorio de lentes correctivos para conducir.', billingStatus: 'Pendiente', invoice: '', payDate: '', notes: 'Por emitir factura' },
+          { id: 'EV-104', companyId: 'EMP-2', companyName: 'Distribuidora Marítima Insular C.A.', patient: 'Rafael Enrique Torres', doc: 'V-14567890', date: `${y}-${m}-12`, type: 'Egreso', position: 'Almacenista', medica: 15, psico: 0, perfil1: 0, ingreso: 0, hiv: 0, especialesDesc: 'Rx Columna', especialesAmt: 25, totalUsd: 40, aptitude: 'Apto', restrictions: '', billingStatus: 'Pagado', invoice: 'FAC-00420', payDate: `${y}-${m}-13`, notes: '' },
+          { id: 'EV-105', companyId: 'EMP-3', companyName: 'Constructora Bahía Dorada S.A.', patient: 'Pedro José Figueroa', doc: 'V-20111222', date: `${y}-${m}-14`, type: 'Pre-empleo / Ingreso', position: 'Electricista Industrial', medica: 15, psico: 15, perfil1: 0, ingreso: 23, hiv: 11, especialesDesc: 'Electrocardiograma, Espirometría', especialesAmt: 35, totalUsd: 99, aptitude: 'No Apto Temporal', restrictions: 'Pendiente evaluación cardiológica especializada.', billingStatus: 'Pendiente', invoice: '', payDate: '', notes: 'Trabajo en alturas' }
+        ];
+
+        saveToLocalStorage();
+        refreshAllUI();
+        showToast('Datos de demostración cargados correctamente.', 'success');
+      });
+    }
+  </script>
+</body>
+</html>
